@@ -1,21 +1,17 @@
+// APEX v0.2: four-corner suspension, tire forces and load transfer.
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export class VehiclePhysics{
- constructor(){this.mass=1420;this.speed=0;this.yaw=0;this.yawRate=0;this.vx=0;this.vz=0;this.steer=0;this.throttle=0;this.brake=0;this.handbrake=0;this.gear=1;this.rpm=900;this.health=100;this.damage=0;this.suspension=[0,0,0,0];this.position={x:0,z:0};this.velocity={x:0,z:0};this.onGround=true}
- step(dt,input,colliders,assist=true){const s=this;const sub=Math.max(1,Math.ceil(dt/(1/120)));const h=dt/sub;let impact=0;
- for(let n=0;n<sub;n++){const forwardX=Math.sin(s.yaw),forwardZ=Math.cos(s.yaw),rightX=Math.cos(s.yaw),rightZ=-Math.sin(s.yaw);const vLong=s.velocity.x*forwardX+s.velocity.z*forwardZ;const vLat=s.velocity.x*rightX+s.velocity.z*rightZ;
- const targetSteer=input.steer*(1-Math.min(Math.abs(vLong)/65,.72))*.62;s.steer+=(targetSteer-s.steer)*Math.min(1,h*7);
- const engine=input.throttle*(s.gear<0?-1:1)*Math.max(0,1-Math.abs(vLong)/58)*7200;const braking=input.brake*14500+(input.handbrake?3800:0);const drag=vLong* Math.abs(vLong)*.42+vLong*26;
- let longitudinal=(engine-Math.sign(vLong||1)*braking-drag)/s.mass;
- let lateralForce=-vLat*(input.handbrake?1.8:5.8);if(assist)lateralForce+=Math.max(-4500,Math.min(4500,-vLat*170));const ay=lateralForce/s.mass;
- s.velocity.x+=forwardX*longitudinal*h+rightX*ay*h;s.velocity.z+=forwardZ*longitudinal*h+rightZ*ay*h;
- const yawTarget=s.steer*vLong/2.75;s.yawRate+=(yawTarget-s.yawRate)*Math.min(1,h*(input.handbrake?2.5:5.5));s.yaw+=s.yawRate*h;
- s.velocity.x*=Math.max(0,1-h*(input.handbrake?.22:.055));s.velocity.z*=Math.max(0,1-h*(input.handbrake?.22:.055));
- s.position.x+=s.velocity.x*h;s.position.z+=s.velocity.z*h;s.speed=Math.hypot(s.velocity.x,s.velocity.z);
- s.rpm= Math.max(.85,Math.min(7.2,.9+s.speed*(s.gear===1?.105:.073)+input.throttle*.8));
- if(s.speed>1){const next=Math.min(5,Math.max(1,Math.floor(s.speed/11)+1));s.gear=next}
- for(const c of colliders){const dx=s.position.x-c.x,dz=s.position.z-c.z,dist=Math.hypot(dx,dz),min=c.r+1.15;if(dist<min){const nx=dx/(dist||1),nz=dz/(dist||1),closing=s.velocity.x*nx+s.velocity.z*nz;if(closing<0){impact=Math.max(impact,-closing);s.velocity.x-=1.55*closing*nx;s.velocity.z-=1.55*closing*nz;s.position.x= c.x+nx*min;s.position.z=c.z+nz*min;s.yawRate+=Math.max(-1,Math.min(1,(nx*Math.cos(s.yaw)-nz*Math.sin(s.yaw))))*Math.min(2,-closing*.08);}}}
+ constructor(){this.mass=1480;this.iz=2450;this.wheelBase=2.72;this.track=1.58;this.position={x:0,z:0};this.velocity={x:0,z:0};this.yaw=0;this.yawRate=0;this.speed=0;this.steer=0;this.gear=1;this.rpm=.9;this.damage=0;this.health=100;this.suspension=[0,0,0,0];this.suspensionVelocity=[0,0,0,0];this.wheelLoad=[3630,3630,3630,3630];this.wheelOmega=[0,0,0,0];this.wheelSlip=[0,0,0,0];this.pitch=0;this.roll=0;this.odometer=0}
+ step(dt,input,colliders=[],assist=true){const count=Math.max(1,Math.ceil(dt/(1/180))),h=dt/count;let impact=0;const wx=[-.79,.79,-.79,.79],wz=[1.36,1.36,-1.36,-1.36];
+ for(let k=0;k<count;k++){const fx=Math.sin(this.yaw),fz=Math.cos(this.yaw),rx=Math.cos(this.yaw),rz=-Math.sin(this.yaw);const vl=this.velocity.x*fx+this.velocity.z*fz,vt=this.velocity.x*rx+this.velocity.z*rz;const target=clamp(input.steer,-1,1)*.58*clamp(1-Math.abs(vl)/58,.28,1);this.steer+=(target-this.steer)*Math.min(1,h*8);
+ let forceX=0,forceY=0,moment=0;for(let i=0;i<4;i++){const front=i<2,left=i%2===0,side=left?-1:1,steer=front?this.steer:0;const vx=vl-this.yawRate*wz[i],vy=vt+this.yawRate*wx[i],ca=Math.cos(steer),sa=Math.sin(steer),tvx=vx*ca+vy*sa,tvy=-vx*sa+vy*ca;
+ const base=this.mass*9.81/4,transferLong=clamp(-input.throttle*1000+input.brake*1800,-2100,2100)*(front?1:-1),transferLat=clamp(-vt*700,-1500,1500)*side,load=base+transferLong+transferLat;
+ this.wheelLoad[i]+=(load-this.wheelLoad[i])*Math.min(1,h*13);const travel=clamp((this.wheelLoad[i]-base)/(front?33000:36000),-.17,.17);this.suspensionVelocity[i]+=(travel-this.suspension[i])*h*12;this.suspension[i]=clamp(this.suspension[i]+this.suspensionVelocity[i]*h,-.22,.22);
+ const mu=(front?.99:1.04)*(input.handbrake&&!front?.34:1)*(assist?1.06:1),cap=mu*this.wheelLoad[i];let tx=input.throttle*(this.gear<0?-1:1)*(front?1650:1800)-Math.sign(tvx||1)*(input.brake*1100+(input.handbrake&&!front?1800:0))-tvx*Math.abs(tvx)*.06;let ty=-tvy*(front?2100:2300);const mag=Math.hypot(tx,ty);if(mag>cap){tx*=cap/mag;ty*=cap/mag}const fxw=tx*ca-ty*sa,fyw=tx*sa+ty*ca;forceX+=fxw;forceY+=fyw;moment+=wz[i]*fyw-wx[i]*fxw;this.wheelSlip[i]=Math.abs(tvy)/Math.max(2,Math.abs(tvx));this.wheelOmega[i]=tvx/.34}
+ const drag=.42*vl*Math.abs(vl)+25*vl;forceX-=drag;const ax=forceX/this.mass,ay=forceY/this.mass;this.velocity.x+=(fx*ax+rx*ay)*h;this.velocity.z+=(fz*ax+rz*ay)*h;this.yawRate+=moment/this.iz*h;this.yawRate*=Math.max(0,1-h*(input.handbrake?.4:.9));if(assist)this.yawRate+=(this.steer*vl/this.wheelBase-this.yawRate)*clamp(1-Math.abs(vl)/35,.12,.8)*h*1.5;this.yaw+=this.yawRate*h;this.position.x+=this.velocity.x*h;this.position.z+=this.velocity.z*h;this.speed=Math.hypot(this.velocity.x,this.velocity.z);this.odometer+=this.speed*h;this.pitch=clamp(-ax*.018,-.13,.13);this.roll=clamp(ay*.025,-.16,.16);
+ let g=1;while(g<5&&this.speed>g*12)g++;if(this.speed<1.2&&input.brake>.2)g=0;this.gear=g===0?'N':g;this.rpm=clamp(.85+this.speed*(g===1?.18:.12)+input.throttle*.7,.85,7.2);
+ for(const c of colliders){const dx=this.position.x-c.x,dz=this.position.z-c.z,d=Math.hypot(dx,dz),min=(c.r||1.5)+1.15;if(d<min){const nx=dx/(d||1),nz=dz/(d||1),closing=this.velocity.x*nx+this.velocity.z*nz;if(closing<0){const hit=-closing;impact=Math.max(impact,hit);this.velocity.x-=1.22*closing*nx;this.velocity.z-=1.22*closing*nz;this.position.x=c.x+nx*min;this.position.z=c.z+nz*min;this.yawRate+=clamp(nx*Math.cos(this.yaw)-nz*Math.sin(this.yaw),-1,1)*Math.min(1.7,hit*.075)}}}
  }
- if(impact>4){s.damage=Math.min(100,s.damage+Math.min(35,(impact-3)*.65));s.health=100-s.damage}
- return {impact,health:s.health,speed:s.speed,rpm:s.rpm,gear:s.gear};
- }
- reset(){this.speed=0;this.yaw=0;this.yawRate=0;this.velocity.x=0;this.velocity.z=0;this.position.x=0;this.position.z=0;this.damage=0;this.health=100;this.gear=1;this.rpm=.9}
+ if(impact>5){this.damage=clamp(this.damage+(impact-4)*.42,0,100);this.health=100-this.damage}return{impact,health:this.health,speed:this.speed,rpm:this.rpm,gear:this.gear,slip:Math.max(...this.wheelSlip),pitch:this.pitch,roll:this.roll}}
+ reset(){this.position.x=this.position.z=this.velocity.x=this.velocity.z=this.yaw=this.yawRate=this.speed=this.steer=0;this.damage=0;this.health=100;this.gear=1;this.rpm=.9;this.suspension.fill(0);this.suspensionVelocity.fill(0);this.wheelLoad.fill(this.mass*9.81/4);this.wheelOmega.fill(0);this.wheelSlip.fill(0);this.pitch=this.roll=0}
 }
