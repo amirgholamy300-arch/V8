@@ -123,6 +123,23 @@ body.light .start{background:radial-gradient(circle at 50% 40%,#3a3f4c,#161920);
 .vbtn.cl1{left:76px}.vbtn.cl2{left:136px}.vbtn.cr1{right:76px}
 .attr{position:absolute;right:8px;top:6px;max-width:44%;font-size:9px;line-height:1.25;color:var(--mut);text-align:right;pointer-events:none;display:none;opacity:.8}
 #app.car .attr{display:block}
+
+/* Mobile driving mode */
+#app.car{width:100%;max-width:none;padding-top:max(4px,env(safe-area-inset-top));padding-bottom:max(4px,env(safe-area-inset-bottom));gap:0}
+#app.car .head,#app.car .tabs,#app.car .stat,#app.car .leds,#app.car .seg,#app.car .nav{display:none!important}
+#app.car .vp{flex:1;min-height:0;margin:0 -12px 4px;width:calc(100% + 24px)}
+#app.car .ctl{height:clamp(116px,23vh,190px);gap:8px;grid-template-columns:1fr 1.15fr 1fr}
+#app.car .pedal{border-radius:16px}
+#app.car .start{max-height:100%;max-width:100%}
+#app.car .pm{height:30%}
+#app.car .vbtn{bottom:12px;width:46px;height:46px}
+#app.car .vbtn.cl1{left:10px}#app.car .vbtn.cl2{left:62px}#app.car .vbtn.cr1{right:10px}
+#app.car .attr{display:none}
+.steerpad{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:min(34vw,180px);pointer-events:none;z-index:2}
+.steerbtn{width:clamp(58px,15vw,76px);height:clamp(58px,15vw,76px);border:1.5px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(12,16,24,.62);color:#fff;font-size:30px;font-weight:800;display:grid;place-items:center;pointer-events:auto;touch-action:none;user-select:none;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.steerbtn.active{background:rgba(56,184,255,.35);border-color:var(--cyan);transform:scale(.96)}
+@media (orientation:landscape){#app.car{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}#app.car .ctl{height:clamp(100px,30vh,160px);grid-template-columns:1fr .85fr 1fr}#app.car .vp{margin-left:-6px;margin-right:-6px;width:calc(100% + 12px)}.steerpad{bottom:8px}}
+@media (max-height:520px){#app.car .ctl{height:100px}#app.car .pedal .lbl{font-size:13px;bottom:6px}#app.car .pedal .lev{bottom:25px}#app.car .pedal .pct{font-size:15px;top:5px}}
 </style>
 </head>
 <body>
@@ -304,7 +321,7 @@ const $=s=>document.querySelector(s);
 const G={view:0,bf:true,exv:true,op:0.07,slow:true,vib:true,tunnel:true,sound:true,vol:0.7,whine:true,lim:0,exh:1,room:1,pops:true,gb:false,rec:false,light:false,imm:false};
 const canvas=$('#c'),vp=$('#vp');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
 renderer.setClearColor(0x000000,0);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(36,1,1,700);
