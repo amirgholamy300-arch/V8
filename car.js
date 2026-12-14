@@ -8,7 +8,7 @@ const L_WB = 2.45, CLA = 1.6;
 
 const CAR = {
   on: false, ready: false, loading: false, scene: null, cam: null, world: null, map: null,
-  view: 0, tilt: false, steer: 0, ptr: 0, kb: 0, tiltV: 0,
+  view: 0, tilt: false, steer: 0, ptr: 0, kb: 0, tiltV: 0, touchLeft: false, touchRight: false,
   x: 0, z: 0, th: 0, y: 0, pitch: 0, roll: 0, vr: 0, cth: 0, shake: 0, crashCD: 0,
   wheelSpin: 0, color: +(localStorage.getItem('v8sim.carcol') || 0), mapName: '', custom: false,
   prevAuto: null, prevV: 0
@@ -410,7 +410,7 @@ function step(dt) {
 
   const m = P.m, g = 9.81;
   /* ---- steering input: touch drag, keys, tilt ---- */
-  const cmd = CAR.tilt ? CAR.tiltV : (CAR.ptr !== 0 ? CAR.ptr : CAR.kb);
+  const cmd = clampv((CAR.tilt ? CAR.tiltV : 0) + CAR.ptr + CAR.kb + (CAR.touchRight ? 1 : 0) - (CAR.touchLeft ? 1 : 0), -1, 1);
   CAR.steer += (cmd - CAR.steer) * Math.min(1, dt * (cmd === 0 ? 7 : 10));
 
   /* ---- traction and grip ---- */
@@ -498,12 +498,34 @@ CAR.step = step;
 function bindInput() {
   const cv = renderer.domElement;
   let pid = null, sx = 0;
-  cv.addEventListener('pointerdown', e => { if (!CAR.on || pid !== null) return; pid = e.pointerId; sx = e.clientX; });
-  cv.addEventListener('pointermove', e => { if (!CAR.on || e.pointerId !== pid) return; CAR.ptr = clampv(-(e.clientX - sx) / 80, -1, 1); });
-  const up = e => { if (e.pointerId === pid) { pid = null; CAR.ptr = 0; } };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  addEventListener('keydown', e => { if (!CAR.on) return; if (e.key === 'ArrowLeft' || e.key === 'a') CAR.kb = 1; if (e.key === 'ArrowRight' || e.key === 'd') CAR.kb = -1; });
-  addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'ArrowRight' || e.key === 'd') CAR.kb = 0; });
+  cv.addEventListener('pointerdown', e => {
+    if (!CAR.on || pid !== null || e.target.closest('.steerpad,.vbtn')) return;
+    pid = e.pointerId; sx = e.clientX;
+    try { cv.setPointerCapture(pid); } catch (err) {}
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!CAR.on || e.pointerId !== pid) return;
+    CAR.ptr = clampv((e.clientX - sx) / 80, -1, 1);
+  });
+  const release = e => {
+    if (e.pointerId === pid) { pid = null; CAR.ptr = 0; }
+  };
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('lostpointercapture', release);
+  const keySteer = e => {
+    if (!CAR.on) return;
+    if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') CAR.kb = -1;
+    if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') CAR.kb = 1;
+  };
+  const keyRelease = e => {
+    if (['ArrowLeft','ArrowRight','a','d'].includes(e.key)) CAR.kb = 0;
+  };
+  addEventListener('keydown', keySteer);
+  addEventListener('keyup', keyRelease);
+  const resetInputs = () => { CAR.ptr = 0; CAR.kb = 0; CAR.touchLeft = false; CAR.touchRight = false; };
+  addEventListener('blur', resetInputs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetInputs(); });
   addEventListener('deviceorientation', e => { if (CAR.tilt && e.gamma !== null) CAR.tiltV = clampv(-e.gamma / 26, -1, 1); });
 }
 
@@ -532,6 +554,22 @@ function buildUI() {
   mkBtn('carCamB', 'cl1', svgCam, () => { CAR.view = (CAR.view + 1) % 3; toast(['Chase view', 'Close view', 'Hood view'][CAR.view]); }, 'Camera');
   mkBtn('carTilt', 'cl2', svgTilt, toggleTilt, 'Tilt steering');
   mkBtn('carRst', 'cr1', svgRst, () => { resetCar(); toast('Car reset to the start'); }, 'Reset car');
+  const pad = document.createElement('div');
+  pad.className = 'steerpad carui';
+  pad.innerHTML = '<button type="button" class="steerbtn" id="steerLeft" aria-label="Steer left">‹</button><button type="button" class="steerbtn" id="steerRight" aria-label="Steer right">›</button>';
+  document.getElementById('vp').appendChild(pad);
+  const bindHold = (id, side) => {
+    const b = document.getElementById(id);
+    const set = value => { CAR[side] = value; b.classList.toggle('active', value); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (err) {} set(true); });
+    const release = e => { e.preventDefault(); set(false); };
+    b.addEventListener('pointerup', release);
+    b.addEventListener('pointercancel', release);
+    b.addEventListener('lostpointercapture', () => set(false));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  };
+  bindHold('steerLeft', 'touchLeft');
+  bindHold('steerRight', 'touchRight');
   const at = document.createElement('div');
   at.className = 'attr';
   at.innerHTML = 'Map: Overture Maps (ODbL), USGS 3DEP, Meta/WRI trees (CC BY 4.0), via topoexport.com';

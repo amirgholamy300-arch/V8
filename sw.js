@@ -1,36 +1,60 @@
-const CACHE = 'v8-sim-v3';
+const CACHE = 'v8-sim-v4';
 const CORE = ['./', './index.html', './manifest.json', './topo.js', './car.js', './map-la.json'];
 const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 
-self.addEventListener('install', e => {
-  e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
-    await Promise.all(CORE.map(u => c.add(u).catch(() => {})));
-    try { const r = await fetch(THREE, { mode: 'no-cors' }); await c.put(THREE, r); } catch (err) {}
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(CORE.map(url => cache.add(url).catch(() => null)));
+    try {
+      const response = await fetch(THREE, { mode: 'no-cors' });
+      await cache.put(THREE, response);
+    } catch (error) {}
   })());
   self.skipWaiting();
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// اول از اینترنت (آپدیت سریع)، اگر نبود از حافظه
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request)
-      .then(res => {
-        if (res && (res.ok || res.type === 'opaque')) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, copy));
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) {
+          const cache = await caches.open(CACHE);
+          cache.put('./index.html', response.clone()).catch(() => {});
         }
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
-  );
+        return response;
+      } catch (error) {
+        return (await caches.match('./index.html')) || (await caches.match('./')) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(request);
+    const refresh = fetch(request).then(response => {
+      if (response && (response.ok || response.type === 'opaque')) {
+        cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    }).catch(() => null);
+    if (cached) {
+      event.waitUntil(refresh.then(() => undefined));
+      return cached;
+    }
+    return (await refresh) || Response.error();
+  })());
 });

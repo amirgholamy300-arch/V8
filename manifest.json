@@ -1,20 +1,19 @@
 {
   "id": "/V8/",
-  "name": "V8 Transparent Engine Simulator",
-  "short_name": "V8 Engine",
-  "description": "Transparent V8 engine simulator with realistic sound, supercharger, gearbox and rev limiter.",
+  "name": "V8 Drive — Open Road Simulator",
+  "short_name": "V8 Drive",
+  "description": "A mobile-first 3D driving simulator with touch steering, realistic road environments and customizable cars.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#07080c",
   "theme_color": "#07080c",
   "lang": "en",
   "dir": "ltr",
   "categories": [
     "games",
-    "education",
-    "utilities"
+    "sports"
   ],
   "icons": [
     {
