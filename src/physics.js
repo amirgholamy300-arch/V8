@@ -28,7 +28,7 @@ export class VehiclePhysics{
   const brakeAccel= vLong===0?0:-Math.sign(vLong)*brakeForce/this.mass;
   const gradeBrake=(input.brake||0)*8+(input.handbrake?2.8:0);
   const gradeAccel=Math.sign(gradeLong)*Math.max(0,Math.abs(gradeLong)-gradeBrake);
-  const aero=.42*vLong*Math.abs(vLong)+18*vLong;
+  const aero=.30*vLong*Math.abs(vLong)+11*vLong;
   let accelLong=longAccel+brakeAccel-aero/this.mass+gradeAccel;
   const transfer=clamp(-accelLong*this.mass*.48/this.wheelBase,-this.mass*2.8,this.mass*2.8);
   const frontLoad=clamp(staticFront+transfer, this.mass*9.81*.12,this.mass*9.81*.88);
@@ -52,7 +52,32 @@ export class VehiclePhysics{
   const cornerLoads=[frontLoad*.5,frontLoad*.5,rearLoad*.5,rearLoad*.5],latTransfer=clamp(-lateralAccel*this.mass*.42,-this.mass*1.7,this.mass*1.7);
   for(let i=0;i<4;i++){const side=i%2===0?-1:1,load=clamp(cornerLoads[i]+latTransfer*side*.5,100,this.mass*9.81*.48);this.wheelLoad[i]+=(load-this.wheelLoad[i])*Math.min(1,h*8);const targetTravel=clamp((this.mass*9.81/4-this.wheelLoad[i])/27000,-.16,.16);this.suspensionVelocity[i]+=(targetTravel-this.suspension[i])*h*18;this.suspension[i]=clamp(this.suspension[i]+this.suspensionVelocity[i]*h,-.2,.2);this.wheelOmega[i]=vLong/.34;this.wheelSlip[i]=Math.abs(i<2?alphaFront:alphaRear)}
   if(input.handbrake){const sideVelocity=this.velocity.x*rx+this.velocity.z*rz;this.velocity.x-=rx*sideVelocity*Math.min(1,h*1.8);this.velocity.z-=rz*sideVelocity*Math.min(1,h*1.8)}
-  for(const c of colliders){const dx=this.position.x-c.x,dz=this.position.z-c.z,d=Math.hypot(dx,dz),min=(c.r||1.5)+1.2;if(d<min){const nx=dx/(d||1),nz=dz/(d||1),closing=this.velocity.x*nx+this.velocity.z*nz;if(closing<0){const hit=-closing;impact=Math.max(impact,hit);lastHit={nx,nz};this.velocity.x-=1.35*closing*nx;this.velocity.z-=1.35*closing*nz;this.position.x=c.x+nx*min;this.position.z=c.z+nz*min;this.yawRate+=clamp(nx*Math.cos(this.yaw)-nz*Math.sin(this.yaw),-1,1)*Math.min(1.3,hit*.05)}}}
+  for(const c of colliders){
+   let dx,dz,nx,nz,penetration;
+   if(c.type==='box'){
+    const qx=clamp(this.position.x,c.x-c.halfX,c.x+c.halfX),qz=clamp(this.position.z,c.z-c.halfZ,c.z+c.halfZ);
+    dx=this.position.x-qx;dz=this.position.z-qz;
+    const d=Math.hypot(dx,dz),radius=1.28;
+    if(d>=radius)continue;
+    if(d>.0001){nx=dx/d;nz=dz/d;penetration=radius-d}
+    else{
+     const gaps=[{v:this.position.x-(c.x-c.halfX),x:-1,z:0},{v:c.x+c.halfX-this.position.x,x:1,z:0},{v:this.position.z-(c.z-c.halfZ),x:0,z:-1},{v:c.z+c.halfZ-this.position.z,x:0,z:1}].sort((a,b)=>a.v-b.v);
+     nx=gaps[0].x;nz=gaps[0].z;penetration=radius+gaps[0].v;
+    }
+   }else{
+    dx=this.position.x-c.x;dz=this.position.z-c.z;
+    const d=Math.hypot(dx,dz),min=(c.r||1.5)+1.2;
+    if(d>=min)continue;
+    nx=dx/(d||1);nz=dz/(d||1);penetration=min-d;
+   }
+   const closing=this.velocity.x*nx+this.velocity.z*nz;
+   this.position.x+=nx*penetration;this.position.z+=nz*penetration;
+   if(closing<0){
+    const hit=-closing;impact=Math.max(impact,hit);lastHit={nx,nz};
+    this.velocity.x-=1.45*closing*nx;this.velocity.z-=1.45*closing*nz;
+    this.yawRate+=clamp(nx*Math.cos(this.yaw)-nz*Math.sin(this.yaw),-1,1)*Math.min(1.3,hit*.05);
+   }
+  }
  }
  if(impact>5&&lastHit){const localZ=lastHit.nx*Math.sin(this.yaw)+lastHit.nz*Math.cos(this.yaw),localX=lastHit.nx*Math.cos(this.yaw)-lastHit.nz*Math.sin(this.yaw),zone=Math.abs(localZ)>.65?(localZ>0?'front':'rear'):(localX>0?'left':'right');this.damageZones[zone]=clamp(this.damageZones[zone]+(impact-4)*.7,0,100);this.damage=Object.values(this.damageZones).reduce((a,b)=>a+b,0)/4;this.health=100-this.damage}
  this.lastImpact=impact;

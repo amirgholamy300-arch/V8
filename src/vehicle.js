@@ -119,8 +119,8 @@ export function createVehicle(scene){
   lip.rotation.z=0;lip.position.set(x,.49,z);shell.add(lip);
  }
 
- // Load a genuine textured sports-car GLB. Keep the procedural model as a
- // fallback so the game remains playable if the external asset cannot load.
+ // Load the complete GLB scene without slicing triangles. The previous
+ // triangle-centroid extraction accidentally cut the tyres away.
  let importedMaterials=[],importedRoot=null,importedBaseY=0,selectedTint=0xffffff;
  async function loadRealCar(){
   try{
@@ -128,74 +128,21 @@ export function createVehicle(scene){
    const loader=new GLTFLoader();
    const asset='https://cdn.mint.gg/owned-artifacts/a48562173ee793d79703636cb0ccc623ae9b75bd3299837797fbad45f7dc6946';
    const gltf=await new Promise((resolve,reject)=>loader.load(asset,resolve,undefined,reject));
-   const sourceMeshes=[];
-   gltf.scene.updateMatrixWorld(true);
-   gltf.scene.traverse(o=>{if(o.isMesh){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);sourceMeshes.push({geometry:g,material:o.material})}});
-   if(!sourceMeshes.length)throw new Error('GLB contains no mesh');
-   const modelRoot=new THREE.Group();
-   const scale=2.37;
-   const allBoxes=sourceMeshes.map(x=>{x.geometry.computeBoundingBox();return x.geometry.boundingBox});
-   const minY=Math.min(...allBoxes.map(b=>b.min.y));
-   const maxX=Math.max(...allBoxes.map(b=>b.max.x));
-   const minX=Math.min(...allBoxes.map(b=>b.min.x));
-   const minZ=Math.min(...allBoxes.map(b=>b.min.z));
-   const maxZ=Math.max(...allBoxes.map(b=>b.max.z));
-   const sizeX=maxX-minX,sizeZ=maxZ-minZ;
-   const wheelX=sizeX*.36,wheelZ=sizeZ*.295;
-   const firstBox=allBoxes[0],wheelY=minY+(firstBox.max.y-firstBox.min.y)*.28;
-   const centers=[];
-   for(const z of [wheelZ,-wheelZ])for(const x of [-wheelX,wheelX])centers.push({x,y:wheelY,z});
-   const wheelParts=centers.map(()=>[]);
-   for(const item of sourceMeshes){
-    const src=item.geometry.index?item.geometry.toNonIndexed():item.geometry;
-    const attrs=Object.keys(src.attributes).filter(k=>['position','normal','uv','uv1','color','tangent'].includes(k));
-    const buckets={body:Object.fromEntries(attrs.map(k=>[k,[]]))};
-    centers.forEach((_,i)=>buckets['w'+i]=Object.fromEntries(attrs.map(k=>[k,[]])));
-    const pos=src.attributes.position;
-    for(let i=0;i<pos.count;i+=3){
-     const cx=(pos.getX(i)+pos.getX(i+1)+pos.getX(i+2))/3;
-     const cy=(pos.getY(i)+pos.getY(i+1)+pos.getY(i+2))/3;
-     const cz=(pos.getZ(i)+pos.getZ(i+1)+pos.getZ(i+2))/3;
-     let wi=-1,best=Infinity;
-     centers.forEach((c,j)=>{
-      const axial=Math.abs(cx-c.x),radial=Math.hypot(cy-c.y,cz-c.z);
-      const score=axial*2+Math.abs(radial-.16);
-      if(axial<.105&&radial>.075&&radial<.235&&Math.abs(cz-c.z)<.17&&score<best){best=score;wi=j}
-     });
-     const bucket=wi<0?buckets.body:buckets['w'+wi];
-     for(const k of attrs){const a=src.attributes[k];for(let v=0;v<3;v++)for(let n=0;n<a.itemSize;n++)bucket[k].push(a.array[(i+v)*a.itemSize+n])}
-    }
-    const makeGeometry=(data,offset=null)=>{
-     const g=new THREE.BufferGeometry();
-     for(const k of attrs){const a=src.attributes[k],arr=data[k];if(arr.length)g.setAttribute(k,new THREE.BufferAttribute(new a.array.constructor(arr),a.itemSize,a.normalized))}
-     if(g.attributes.position){if(offset){const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,p.getX(i)-offset.x,p.getY(i)-offset.y,p.getZ(i)-offset.z)}g.computeBoundingSphere()}
-     return g;
-    };
-    const bodyGeo=makeGeometry(buckets.body);
-    if(bodyGeo.attributes.position.count){const bodyMesh=new THREE.Mesh(bodyGeo,item.material);bodyMesh.castShadow=true;bodyMesh.receiveShadow=true;modelRoot.add(bodyMesh)}
-    centers.forEach((c,j)=>{
-     const geo=makeGeometry(buckets['w'+j],c);
-     if(geo.attributes.position.count)wheelParts[j].push({geometry:geo,material:item.material});
-    });
-    if(!importedMaterials.includes(item.material))importedMaterials.push(item.material);
-   }
-   modelRoot.scale.setScalar(scale);
-   importedBaseY=-minY*scale;modelRoot.position.y=importedBaseY;importedRoot=modelRoot;
-   root.add(modelRoot);
-   wheels.forEach(w=>root.remove(w.steer));wheels.length=0;
-   centers.forEach((c,i)=>{
-    const steer=new THREE.Group();
-    steer.position.set(c.x*scale,(c.y-minY)*scale,c.z*scale);
-    root.add(steer);
-    const spin=new THREE.Group();steer.add(spin);
-    wheelParts[i].forEach(part=>{const mesh=new THREE.Mesh(part.geometry,part.material);mesh.castShadow=true;mesh.receiveShadow=true;spin.add(mesh)});
-    wheels.push({steer,spin,front:c.z>0,x:c.x*scale,z:c.z*scale,baseY:(c.y-minY)*scale});
-   });
-   importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)});
+   const model=gltf.scene;model.updateMatrixWorld(true);
+   const bounds=new THREE.Box3().setFromObject(model);
+   const size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+   if(!Number.isFinite(size.z)||size.z<.1)throw new Error('Invalid GLB dimensions');
+   const scale=4.15/size.z,wrapper=new THREE.Group();
+   model.scale.setScalar(scale);
+   model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+   wrapper.add(model);
+   model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m){importedMaterials.push(m);if(m.color)m.color.setHex(selectedTint)}})});
+   importedRoot=wrapper;importedBaseY=0;root.add(wrapper);
+   // Keep the four independent animated wheel assemblies on the vehicle root.
    shell.visible=false;
   }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
  }
- loadRealCar();
+
 
  return{
   root,body:shell,shell,wheels,paint,
