@@ -121,7 +121,7 @@ export function createVehicle(scene){
 
  // Load a genuine textured sports-car GLB. Keep the procedural model as a
  // fallback so the game remains playable if the external asset cannot load.
- let importedMaterials=[];
+ let importedMaterials=[],importedRoot=null,importedBaseY=0;
  async function loadRealCar(){
   try{
    const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js');
@@ -146,7 +146,6 @@ export function createVehicle(scene){
    const centers=[];
    for(const z of [wheelZ,-wheelZ])for(const x of [-wheelX,wheelX])centers.push({x,y:wheelY,z});
    const wheelParts=centers.map(()=>[]);
-   const bodyParts=[];
    for(const item of sourceMeshes){
     const src=item.geometry.index?item.geometry.toNonIndexed():item.geometry;
     const attrs=Object.keys(src.attributes).filter(k=>['position','normal','uv','uv1','color','tangent'].includes(k));
@@ -181,7 +180,7 @@ export function createVehicle(scene){
     if(!importedMaterials.includes(item.material))importedMaterials.push(item.material);
    }
    modelRoot.scale.setScalar(scale);
-   modelRoot.position.y=-minY*scale;
+   importedBaseY=-minY*scale;modelRoot.position.y=importedBaseY;importedRoot=modelRoot;
    root.add(modelRoot);
    wheels.forEach(w=>root.remove(w.steer));wheels.length=0;
    centers.forEach((c,i)=>{
@@ -190,7 +189,7 @@ export function createVehicle(scene){
     root.add(steer);
     const spin=new THREE.Group();steer.add(spin);
     wheelParts[i].forEach(part=>{const mesh=new THREE.Mesh(part.geometry,part.material);mesh.castShadow=true;mesh.receiveShadow=true;spin.add(mesh)});
-    wheels.push({steer,spin,front:c.z>0,x:c.x*scale,z:c.z*scale});
+    wheels.push({steer,spin,front:c.z>0,x:c.x*scale,z:c.z*scale,baseY:(c.y-minY)*scale});
    });
    shell.visible=false;
   }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
@@ -205,8 +204,8 @@ export function createVehicle(scene){
    const heights=wheels.map(w=>{const wx=c*w.x+s*w.z,wz=-s*w.x+c*w.z;return terrainHeight(cx+wx,cz+wz)-centerY});
    const front=(heights[0]+heights[1])*.5,rear=(heights[2]+heights[3])*.5,left=(heights[0]+heights[2])*.5,right=(heights[1]+heights[3])*.5;
    const avg=heights.reduce((a,b)=>a+b,0)*.25,susp=p.suspension.reduce((a,b)=>a+b,0)*.25;
-   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);
-   wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=.47+heights[i]+p.suspension[i]});
+   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
+   wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.47)+heights[i]+p.suspension[i]});
   },
   setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());const tint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(tint)})}
  };
