@@ -121,7 +121,7 @@ export function createVehicle(scene){
 
  // Load a genuine textured sports-car GLB. Keep the procedural model as a
  // fallback so the game remains playable if the external asset cannot load.
- let importedMaterials=[],importedRoot=null,importedBaseY=0;
+ let importedMaterials=[],importedRoot=null,importedBaseY=0,selectedTint=0xffffff;
  async function loadRealCar(){
   try{
    const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js');
@@ -191,6 +191,7 @@ export function createVehicle(scene){
     wheelParts[i].forEach(part=>{const mesh=new THREE.Mesh(part.geometry,part.material);mesh.castShadow=true;mesh.receiveShadow=true;spin.add(mesh)});
     wheels.push({steer,spin,front:c.z>0,x:c.x*scale,z:c.z*scale,baseY:(c.y-minY)*scale});
    });
+   importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)});
    shell.visible=false;
   }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
  }
@@ -207,6 +208,6 @@ export function createVehicle(scene){
    shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
    wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.47)+heights[i]+p.suspension[i]});
   },
-  setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());const tint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(tint)})}
+  setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());selectedTint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)})}
  };
 }
