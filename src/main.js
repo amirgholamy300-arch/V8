@@ -5,21 +5,25 @@ if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWor
 const camTarget=new THREE.Vector3(),camPos=new THREE.Vector3();
 function setCamera(dt){
  const p=physics.position,y=physics.yaw,groundY=world.terrainHeight(p.x,p.z);
+ const cameraYaw=y+cameraDragYaw,up=new THREE.Vector3(0,1,0);
  let offset;
- if(cameraMode==='hood')offset=new THREE.Vector3(0,1.8,1.15).applyAxisAngle(new THREE.Vector3(0,1,0),y+cameraDragYaw);
+ if(cameraMode==='hood')offset=new THREE.Vector3(0,1.8,1.15).applyAxisAngle(new THREE.Vector3(1,0,0),cameraDragPitch).applyAxisAngle(up,cameraYaw);
  else{
   const distance=cameraMode==='orbit'?10:8,height=cameraMode==='orbit'?5:4.2;
-  offset=new THREE.Vector3(0,height+cameraDragPitch*3,-distance).applyAxisAngle(new THREE.Vector3(0,1,0),y+cameraDragYaw);
+  offset=new THREE.Vector3(0,height,-distance).applyAxisAngle(new THREE.Vector3(1,0,0),cameraDragPitch).applyAxisAngle(up,cameraYaw);
  }
- camTarget.set(p.x,groundY+1.1+cameraDragPitch*.6,p.z+Math.cos(y)*1.8);
+ const lookOffset=new THREE.Vector3(0,1.1,1.8).applyAxisAngle(up,cameraYaw);
+ camTarget.set(p.x+lookOffset.x,groundY+lookOffset.y,p.z+lookOffset.z);
  camPos.set(p.x+offset.x,groundY+offset.y,p.z+offset.z);
  camera.position.lerp(camPos,1-Math.exp(-dt*4));camera.lookAt(camTarget)
 }
-// Drag the open screen area with one finger to rotate the chase camera.
-canvas.addEventListener('pointerdown',e=>{if(!running||paused||e.button>0)return;dragPointer=e.pointerId;lastPointerX=e.clientX;lastPointerY=e.clientY;canvas.setPointerCapture?.(e.pointerId)});
-canvas.addEventListener('pointermove',e=>{if(dragPointer!==e.pointerId)return;const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;lastPointerX=e.clientX;lastPointerY=e.clientY;cameraDragYaw-=dx*.008;cameraDragPitch=Math.max(-.35,Math.min(.7,cameraDragPitch+dy*.006))});
-const endCameraDrag=e=>{if(dragPointer===e.pointerId)dragPointer=null};
-canvas.addEventListener('pointerup',endCameraDrag);canvas.addEventListener('pointercancel',endCameraDrag);canvas.addEventListener('lostpointercapture',endCameraDrag);
+// Dedicated on-screen drag handle plus free-screen dragging for touch devices.
+function beginCameraDrag(e){if(!running||paused||dragPointer!==null||e.button>0)return;dragPointer=e.pointerId;lastPointerX=e.clientX;lastPointerY=e.clientY;e.currentTarget.setPointerCapture?.(e.pointerId);e.preventDefault()}
+function moveCameraDrag(e){if(dragPointer!==e.pointerId)return;const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;lastPointerX=e.clientX;lastPointerY=e.clientY;cameraDragYaw-=dx*.012;cameraDragPitch=Math.max(-.65,Math.min(.85,cameraDragPitch+dy*.009))}
+function endCameraDrag(e){if(dragPointer===e.pointerId)dragPointer=null}
+canvas.addEventListener('pointerdown',beginCameraDrag);canvas.addEventListener('pointermove',moveCameraDrag);
+const cameraDragControl=$('cameraDrag');cameraDragControl.addEventListener('pointerdown',beginCameraDrag);document.addEventListener('pointermove',moveCameraDrag);
+document.addEventListener('pointerup',endCameraDrag);document.addEventListener('pointercancel',endCameraDrag);
 function resetCar(){physics.reset();drivetrain.reset();vehicle.root.position.set(0,0,0)}
 function changeMap(name,force=false){if(name===mapName&&!force)return;mapName=name;world.setMap(name);resetCar();$('mapSelect').value=name;$('bootMap').value=name;$('mapLabel').textContent=name==='city'?'CITY STREETS':'MOUNTAIN ROADS'}
 function setPaint(name){const colors={red:0xb72d24,blue:0x1265b8,black:0x20262d,white:0xd9e1e8,green:0x16734a,yellow:0xe5b927};vehicle.setColor(colors[name]||colors.red);$('paintSelect').value=name;$('bootPaint').value=name}

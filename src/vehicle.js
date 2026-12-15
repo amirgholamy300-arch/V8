@@ -95,20 +95,20 @@ export function createVehicle(scene){
  // Wheels: rubber sidewalls, dark barrels, machined multi-spoke rims and brake hardware.
  const wheels=[];
  for(const z of [1.32,-1.32])for(const x of [-.93,.93]){
-  const steer=new THREE.Group();steer.position.set(x,.47,z);root.add(steer);
+  const steer=new THREE.Group();steer.position.set(x*1.08,.48,z*1.02);root.add(steer);
   const spin=new THREE.Group();steer.add(spin);
-  const tire=new THREE.Mesh(new THREE.CylinderGeometry(.405,.405,.31,40),rubber);tire.rotation.z=Math.PI/2;tire.castShadow=true;spin.add(tire);
-  const sidewall=new THREE.Mesh(new THREE.TorusGeometry(.315,.035,8,40),rubber);sidewall.rotation.y=Math.PI/2;sidewall.position.x=.158*Math.sign(x);spin.add(sidewall);
-  const hub=new THREE.Group();hub.rotation.z=Math.PI/2;spin.add(hub);
-  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.275,.275,.32,32),rimDark);hub.add(barrel);
-  const disc=new THREE.Mesh(new THREE.CylinderGeometry(.205,.205,.325,32),chrome);hub.add(disc);
+  const tire=new THREE.Mesh(new THREE.CylinderGeometry(.445,.445,.34,48),rubber);tire.rotation.z=Math.PI/2;tire.castShadow=true;spin.add(tire);
+  const sidewall=new THREE.Mesh(new THREE.TorusGeometry(.345,.045,10,48),rubber);sidewall.rotation.y=Math.PI/2;sidewall.position.x=.175*Math.sign(x);spin.add(sidewall);
+  const hub=new THREE.Group();spin.add(hub);
+  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,.32,40),rimDark);barrel.rotation.z=Math.PI/2;hub.add(barrel);
+  const disc=new THREE.Mesh(new THREE.CylinderGeometry(.225,.225,.325,40),chrome);disc.rotation.z=Math.PI/2;hub.add(disc);
   for(let n=0;n<10;n++){
    const a=n*Math.PI/5;
-   const spoke=box(.055,.31,.045,rim,Math.cos(a)*.12,Math.sin(a)*.12,0,hub);
-   spoke.rotation.z=a;
+   const spoke=new THREE.Mesh(new THREE.BoxGeometry(.05,.32,.065),rim);
+   spoke.position.set(0,Math.cos(a)*.12,Math.sin(a)*.12);spoke.rotation.x=-a;spoke.castShadow=true;hub.add(spoke);
   }
-  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.34,24),carbon);hub.add(cap);
-  const caliper=box(.08,.2,.07,paintDark,.22,0,.02,hub);caliper.rotation.z=.2;
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.35,28),carbon);cap.rotation.z=Math.PI/2;hub.add(cap);
+  const caliper=box(.07,.2,.09,paintDark,.19,-.02,.04,hub);
   wheels.push({steer,spin,front:z>0,x,z});
  }
  // Pronounced wheel arches and slim fender lips.
@@ -153,7 +153,7 @@ export function createVehicle(scene){
    const front=(heights[0]+heights[1])*.5,rear=(heights[2]+heights[3])*.5,left=(heights[0]+heights[2])*.5,right=(heights[1]+heights[3])*.5;
    const avg=heights.reduce((a,b)=>a+b,0)*.25,susp=p.suspension.reduce((a,b)=>a+b,0)*.25;
    shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
-   wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.47)+heights[i]+p.suspension[i]});
+   wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.48)+heights[i]+p.suspension[i]});
   },
   setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());selectedTint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)})}
  };

@@ -28,7 +28,7 @@ export class VehiclePhysics{
   const brakeAccel= vLong===0?0:-Math.sign(vLong)*brakeForce/this.mass;
   const gradeBrake=(input.brake||0)*8+(input.handbrake?2.8:0);
   const gradeAccel=Math.sign(gradeLong)*Math.max(0,Math.abs(gradeLong)-gradeBrake);
-  const aero=.30*vLong*Math.abs(vLong)+11*vLong;
+  const aero=.18*vLong*Math.abs(vLong)+7*vLong;
   let accelLong=longAccel+brakeAccel-aero/this.mass+gradeAccel;
   const transfer=clamp(-accelLong*this.mass*.48/this.wheelBase,-this.mass*2.8,this.mass*2.8);
   const frontLoad=clamp(staticFront+transfer, this.mass*9.81*.12,this.mass*9.81*.88);

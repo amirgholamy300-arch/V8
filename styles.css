@@ -27,3 +27,8 @@ button{touch-action:manipulation}.touch-steer button,.touch-pedals button,.touch
 .touch-extra button:active{border-color:var(--accent);color:var(--accent)}
 @media(max-width:700px){.touch-steer{gap:8px}.touch-steer button{width:62px;height:62px;border-radius:17px}.touch-pedals button{width:72px;height:84px}.touch-pedals button[data-pedal=throttle]{height:108px}.touch-extra{bottom:calc(max(24px,env(safe-area-inset-bottom)) + 120px);max-width:180px}}
 @media(orientation:landscape) and (max-height:520px){.touch-steer{bottom:12px;grid-template-columns:58px 58px}.touch-steer button{width:58px;height:58px}.touch-pedals{bottom:12px}.touch-pedals button{height:68px}.touch-pedals button[data-pedal=throttle]{height:84px}.touch-extra{bottom:104px}}
+
+/* Dedicated, reliable touch surface for camera orbit. */
+#cameraDrag{position:absolute;z-index:4;top:max(76px,calc(env(safe-area-inset-top) + 68px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:11px 16px;border:1px solid #ffffff55;border-radius:999px;background:#0a111bd9;color:#fff;font-size:9px;font-weight:900;letter-spacing:.16em;box-shadow:0 6px 22px #0008;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#cameraDrag span{font-size:18px;color:var(--accent);line-height:1}
+#cameraDrag:active{border-color:var(--accent);background:#17251a}
