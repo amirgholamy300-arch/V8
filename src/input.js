@@ -12,7 +12,8 @@ export function createInput(){
   let padSteer=0,padThrottle=0,padBrake=0,padHand=false,padReverse=false,padUp=false,padDown=false,padManual=false;
   const pads=navigator.getGamepads?.()||[];for(const p of pads){if(!p)continue;padSteer=dead(p.axes?.[0]||0);const btn=i=>p.buttons?.[i]?.value||0,edge=i=>{const now=btn(i)>.5,was=!!padPrev[i];padPrev[i]=now;return now&&!was};padThrottle=Math.max(btn(7),btn(0));padBrake=Math.max(btn(6),btn(1));padHand=btn(2)>.45;padReverse=btn(3)>.45;padUp=edge(5);padDown=edge(4);padManual=edge(9);break}
   const steer=touch.steer||padSteer||((keys.has('KeyA')||keys.has('ArrowLeft'))?-1:0)+((keys.has('KeyD')||keys.has('ArrowRight'))?1:0);
-  const result={steer,throttle:Math.max(touch.throttle,padThrottle,keys.has('KeyW')||keys.has('ArrowUp')?1:0),brake:Math.max(touch.brake,padBrake,keys.has('KeyS')||keys.has('ArrowDown')?1:0),handbrake:keys.has('Space')||!!actions.handbrake||padHand,reverse:keys.has('KeyX')||!!actions.reverse||padReverse,gearUp:gearUpPulse||padUp,gearDown:gearDownPulse||padDown,toggleManual:toggleManual||padManual};
+  // The in-cabin touch layout is mirrored relative to the world +X axis; invert once here.
+  const result={steer:-steer,throttle:Math.max(touch.throttle,padThrottle,keys.has('KeyW')||keys.has('ArrowUp')?1:0),brake:Math.max(touch.brake,padBrake,keys.has('KeyS')||keys.has('ArrowDown')?1:0),handbrake:keys.has('Space')||!!actions.handbrake||padHand,reverse:keys.has('KeyX')||!!actions.reverse||padReverse,gearUp:gearUpPulse||padUp,gearDown:gearDownPulse||padDown,toggleManual:toggleManual||padManual};
   toggleManual=gearUpPulse=gearDownPulse=false;return result
  }
  return{read,pressed:k=>keys.has(k)}
