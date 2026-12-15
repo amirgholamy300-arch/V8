@@ -143,6 +143,8 @@ export function createVehicle(scene){
   }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
  }
 
+ // Start loading the detailed sports-car GLB; hide the blocky fallback only after success.
+ loadRealCar();
 
  return{
   root,body:shell,shell,wheels,paint,
