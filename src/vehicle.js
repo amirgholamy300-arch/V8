@@ -114,9 +114,9 @@ export function createVehicle(scene){
  // Pronounced wheel arches and slim fender lips.
  for(const z of [1.32,-1.32])for(const x of [-.93,.93]){
   const arch=new THREE.Mesh(new THREE.TorusGeometry(.45,.065,10,40,Math.PI),paintDark);
-  arch.rotation.z=Math.PI;arch.position.set(x,.48,z);shell.add(arch);
+  arch.rotation.z=0;arch.position.set(x,.48,z);shell.add(arch);
   const lip=new THREE.Mesh(new THREE.TorusGeometry(.455,.018,6,40,Math.PI),chrome);
-  lip.rotation.z=Math.PI;lip.position.set(x,.49,z);shell.add(lip);
+  lip.rotation.z=0;lip.position.set(x,.49,z);shell.add(lip);
  }
  return{
   root,body:shell,shell,wheels,paint,
