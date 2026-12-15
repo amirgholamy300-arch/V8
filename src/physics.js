@@ -3,10 +3,12 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const approach=(v,t,a)=>v<t?Math.min(t,v+a):Math.max(t,v-a);
 export class VehiclePhysics{
  constructor(){this.mass=1420;this.iz=2350;this.a=1.18;this.b=1.54;this.wheelBase=this.a+this.b;this.position={x:0,z:0};this.velocity={x:0,z:0};this.yaw=0;this.yawRate=0;this.speed=0;this.steer=0;this.gear=1;this.rpm=.9;this.damage=0;this.health=100;this.damageZones={front:0,rear:0,left:0,right:0};this.suspension=[0,0,0,0];this.suspensionVelocity=[0,0,0,0];this.wheelLoad=[this.mass*9.81/4,this.mass*9.81/4,this.mass*9.81/4,this.mass*9.81/4];this.wheelOmega=[0,0,0,0];this.wheelSlip=[0,0,0,0];this.pitch=0;this.roll=0;this.odometer=0;this.lastImpact=0}
- step(dt,input,colliders=[],assist=true){const count=Math.max(1,Math.ceil(dt/(1/120))),h=dt/count;let impact=0,lastHit=null;
+ step(dt,input,colliders=[],assist=true,terrainHeight=null){const count=Math.max(1,Math.ceil(dt/(1/120))),h=dt/count;let impact=0,lastHit=null;
  for(let k=0;k<count;k++){
   const fx=Math.sin(this.yaw),fz=Math.cos(this.yaw),rx=Math.cos(this.yaw),rz=-Math.sin(this.yaw);
   let vLong=this.velocity.x*fx+this.velocity.z*fz,vLat=this.velocity.x*rx+this.velocity.z*rz;
+  let gradeLong=0;
+  if(typeof terrainHeight==='function'){const e=.5,gx=(terrainHeight(this.position.x+e,this.position.z)-terrainHeight(this.position.x-e,this.position.z))/(2*e),gz=(terrainHeight(this.position.x,this.position.z+e)-terrainHeight(this.position.x,this.position.z-e))/(2*e);gradeLong=-9.81*(gx*fx+gz*fz);}
   // Input convention: negative = left, positive = right. Keep this sign unchanged for +Z-forward / +X-right coordinates.
   const steerInput=clamp(input.steer,-1,1);
   const maxAngle=.48/(1+Math.max(0,Math.abs(vLong)-12)*.045);
@@ -24,8 +26,10 @@ export class VehiclePhysics{
   const longAccel=(input.driveForce||0)/this.mass;
   const brakeForce=Math.min(Math.abs(vLong)*this.mass*3.8,(input.brake||0)*this.mass*8+(input.handbrake?this.mass*2.8:0));
   const brakeAccel= vLong===0?0:-Math.sign(vLong)*brakeForce/this.mass;
+  const gradeBrake=(input.brake||0)*8+(input.handbrake?2.8:0);
+  const gradeAccel=Math.sign(gradeLong)*Math.max(0,Math.abs(gradeLong)-gradeBrake);
   const aero=.42*vLong*Math.abs(vLong)+18*vLong;
-  let accelLong=longAccel+brakeAccel-aero/this.mass;
+  let accelLong=longAccel+brakeAccel-aero/this.mass+gradeAccel;
   const transfer=clamp(-accelLong*this.mass*.48/this.wheelBase,-this.mass*2.8,this.mass*2.8);
   const frontLoad=clamp(staticFront+transfer, this.mass*9.81*.12,this.mass*9.81*.88);
   const rearLoad=this.mass*9.81-frontLoad;
