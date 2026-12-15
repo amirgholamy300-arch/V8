@@ -1,4 +1,4 @@
-// APEX v0.4 — stable bicycle handling model with load transfer and suspension travel.
+// APEX v0.5 — corrected steering direction for the +Z-forward vehicle coordinate frame.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const approach=(v,t,a)=>v<t?Math.min(t,v+a):Math.max(t,v-a);
 export class VehiclePhysics{
@@ -7,7 +7,8 @@ export class VehiclePhysics{
  for(let k=0;k<count;k++){
   const fx=Math.sin(this.yaw),fz=Math.cos(this.yaw),rx=Math.cos(this.yaw),rz=-Math.sin(this.yaw);
   let vLong=this.velocity.x*fx+this.velocity.z*fz,vLat=this.velocity.x*rx+this.velocity.z*rz;
-  const steerInput=clamp(input.steer,-1,1);
+  // Input convention: negative = left, positive = right. Invert at the physics boundary to match the vehicle's +Z forward / +X right coordinate frame.
+  const steerInput=-clamp(input.steer,-1,1);
   const maxAngle=.48/(1+Math.max(0,Math.abs(vLong)-12)*.045);
   const targetSteer=steerInput*maxAngle;
   this.steer+=(targetSteer-this.steer)*Math.min(1,h*(Math.abs(steerInput)>0?7:10));
