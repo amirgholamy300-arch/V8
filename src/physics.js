@@ -55,27 +55,36 @@ export class VehiclePhysics{
   for(const c of colliders){
    let dx,dz,nx,nz,penetration;
    if(c.type==='box'){
-    const qx=clamp(this.position.x,c.x-c.halfX,c.x+c.halfX),qz=clamp(this.position.z,c.z-c.halfZ,c.z+c.halfZ);
-    dx=this.position.x-qx;dz=this.position.z-qz;
-    const d=Math.hypot(dx,dz),radius=1.28;
-    if(d>=radius)continue;
-    if(d>.0001){nx=dx/d;nz=dz/d;penetration=radius-d}
-    else{
-     const gaps=[{v:this.position.x-(c.x-c.halfX),x:-1,z:0},{v:c.x+c.halfX-this.position.x,x:1,z:0},{v:this.position.z-(c.z-c.halfZ),x:0,z:-1},{v:c.z+c.halfZ-this.position.z,x:0,z:1}].sort((a,b)=>a.v-b.v);
-     nx=gaps[0].x;nz=gaps[0].z;penetration=radius+gaps[0].v;
+    // SAT between the car's oriented 4.18 x 1.96 m footprint and the building AABB.
+    const fx=Math.sin(this.yaw),fz=Math.cos(this.yaw),rx=Math.cos(this.yaw),rz=-Math.sin(this.yaw);
+    const axes=[[1,0],[0,1],[fx,fz],[rx,rz]];
+    let minOverlap=Infinity,bestX=0,bestZ=0,separated=false;
+    for(const [ax,az] of axes){
+     const carRadius=2.09*Math.abs(ax*fx+az*fz)+.98*Math.abs(ax*rx+az*rz);
+     const boxRadius=c.halfX*Math.abs(ax)+c.halfZ*Math.abs(az);
+     const delta=(this.position.x-c.x)*ax+(this.position.z-c.z)*az;
+     const overlap=carRadius+boxRadius-Math.abs(delta);
+     if(overlap<=0){separated=true;break}
+     if(overlap<minOverlap){minOverlap=overlap;const sign=delta>=0?1:-1;bestX=ax*sign;bestZ=az*sign}
     }
+    if(separated)continue;
+    nx=bestX;nz=bestZ;penetration=minOverlap;
    }else{
     dx=this.position.x-c.x;dz=this.position.z-c.z;
-    const d=Math.hypot(dx,dz),min=(c.r||1.5)+1.2;
+    const d=Math.hypot(dx,dz),min=(c.r||1.5)+2.25;
     if(d>=min)continue;
     nx=dx/(d||1);nz=dz/(d||1);penetration=min-d;
    }
+   // Small positional slop prevents repeated deep penetration without a violent bounce.
    const closing=this.velocity.x*nx+this.velocity.z*nz;
-   this.position.x+=nx*penetration;this.position.z+=nz*penetration;
+   this.position.x+=nx*(penetration+.012);this.position.z+=nz*(penetration+.012);
    if(closing<0){
     const hit=-closing;impact=Math.max(impact,hit);lastHit={nx,nz};
-    this.velocity.x-=1.45*closing*nx;this.velocity.z-=1.45*closing*nz;
-    this.yawRate+=clamp(nx*Math.cos(this.yaw)-nz*Math.sin(this.yaw),-1,1)*Math.min(1.3,hit*.05);
+    const normalImpulse=closing*1.08; // low restitution: mostly absorb impact, don't launch the car away
+    this.velocity.x-=normalImpulse*nx;this.velocity.z-=normalImpulse*nz;
+    const tx=-nz,tz=nx,tangent=this.velocity.x*tx+this.velocity.z*tz;
+    this.velocity.x-=tx*tangent*.12;this.velocity.z-=tz*tangent*.12;
+    this.yawRate*=.72;
    }
   }
  }
