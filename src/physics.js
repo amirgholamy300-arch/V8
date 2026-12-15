@@ -14,7 +14,7 @@ export class VehiclePhysics{
   const frontSpeed=vLong-this.yawRate*0+0;
   const frontLat=vLat+this.a*this.yawRate;
   const rearLat=vLat-this.b*this.yawRate;
-  const lowSpeedBlend=clamp(Math.abs(vLong)/4,.12,1);
+  const lowSpeedBlend=clamp(Math.abs(vLong)/4,0,1);
   const alphaFront=Math.atan2(frontLat,Math.max(1.5,Math.abs(frontSpeed)))-this.steer*Math.sign(vLong||1);
   const alphaRear=Math.atan2(rearLat,Math.max(1.5,Math.abs(vLong)));
   let frontForce=-alphaFront*47000*lowSpeedBlend;
