@@ -118,6 +118,85 @@ export function createVehicle(scene){
   const lip=new THREE.Mesh(new THREE.TorusGeometry(.455,.018,6,40,Math.PI),chrome);
   lip.rotation.z=0;lip.position.set(x,.49,z);shell.add(lip);
  }
+
+ // Load a genuine textured sports-car GLB. Keep the procedural model as a
+ // fallback so the game remains playable if the external asset cannot load.
+ let importedMaterials=[];
+ async function loadRealCar(){
+  try{
+   const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js');
+   const loader=new GLTFLoader();
+   const asset='https://cdn.mint.gg/owned-artifacts/a48562173ee793d79703636cb0ccc623ae9b75bd3299837797fbad45f7dc6946';
+   const gltf=await new Promise((resolve,reject)=>loader.load(asset,resolve,undefined,reject));
+   const sourceMeshes=[];
+   gltf.scene.updateMatrixWorld(true);
+   gltf.scene.traverse(o=>{if(o.isMesh){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);sourceMeshes.push({geometry:g,material:o.material})}});
+   if(!sourceMeshes.length)throw new Error('GLB contains no mesh');
+   const modelRoot=new THREE.Group();
+   const scale=2.37;
+   const allBoxes=sourceMeshes.map(x=>{x.geometry.computeBoundingBox();return x.geometry.boundingBox});
+   const minY=Math.min(...allBoxes.map(b=>b.min.y));
+   const maxX=Math.max(...allBoxes.map(b=>b.max.x));
+   const minX=Math.min(...allBoxes.map(b=>b.min.x));
+   const minZ=Math.min(...allBoxes.map(b=>b.min.z));
+   const maxZ=Math.max(...allBoxes.map(b=>b.max.z));
+   const sizeX=maxX-minX,sizeZ=maxZ-minZ;
+   const wheelX=sizeX*.36,wheelZ=sizeZ*.295;
+   const firstBox=allBoxes[0],wheelY=minY+(firstBox.max.y-firstBox.min.y)*.28;
+   const centers=[];
+   for(const z of [wheelZ,-wheelZ])for(const x of [-wheelX,wheelX])centers.push({x,y:wheelY,z});
+   const wheelParts=centers.map(()=>[]);
+   const bodyParts=[];
+   for(const item of sourceMeshes){
+    const src=item.geometry.index?item.geometry.toNonIndexed():item.geometry;
+    const attrs=Object.keys(src.attributes).filter(k=>['position','normal','uv','uv1','color','tangent'].includes(k));
+    const buckets={body:Object.fromEntries(attrs.map(k=>[k,[]]))};
+    centers.forEach((_,i)=>buckets['w'+i]=Object.fromEntries(attrs.map(k=>[k,[]])));
+    const pos=src.attributes.position;
+    for(let i=0;i<pos.count;i+=3){
+     const cx=(pos.getX(i)+pos.getX(i+1)+pos.getX(i+2))/3;
+     const cy=(pos.getY(i)+pos.getY(i+1)+pos.getY(i+2))/3;
+     const cz=(pos.getZ(i)+pos.getZ(i+1)+pos.getZ(i+2))/3;
+     let wi=-1,best=Infinity;
+     centers.forEach((c,j)=>{
+      const axial=Math.abs(cx-c.x),radial=Math.hypot(cy-c.y,cz-c.z);
+      const score=axial*2+Math.abs(radial-.16);
+      if(axial<.105&&radial>.075&&radial<.235&&Math.abs(cz-c.z)<.17&&score<best){best=score;wi=j}
+     });
+     const bucket=wi<0?buckets.body:buckets['w'+wi];
+     for(const k of attrs){const a=src.attributes[k];for(let v=0;v<3;v++)for(let n=0;n<a.itemSize;n++)bucket[k].push(a.array[(i+v)*a.itemSize+n])}
+    }
+    const makeGeometry=(data,offset=null)=>{
+     const g=new THREE.BufferGeometry();
+     for(const k of attrs){const a=src.attributes[k],arr=data[k];if(arr.length)g.setAttribute(k,new THREE.BufferAttribute(new a.array.constructor(arr),a.itemSize,a.normalized))}
+     if(g.attributes.position){if(offset){const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,p.getX(i)-offset.x,p.getY(i)-offset.y,p.getZ(i)-offset.z)}g.computeBoundingSphere()}
+     return g;
+    };
+    const bodyGeo=makeGeometry(buckets.body);
+    if(bodyGeo.attributes.position.count){const bodyMesh=new THREE.Mesh(bodyGeo,item.material);bodyMesh.castShadow=true;bodyMesh.receiveShadow=true;modelRoot.add(bodyMesh)}
+    centers.forEach((c,j)=>{
+     const geo=makeGeometry(buckets['w'+j],c);
+     if(geo.attributes.position.count)wheelParts[j].push({geometry:geo,material:item.material});
+    });
+    if(!importedMaterials.includes(item.material))importedMaterials.push(item.material);
+   }
+   modelRoot.scale.setScalar(scale);
+   modelRoot.position.y=-minY*scale;
+   root.add(modelRoot);
+   wheels.forEach(w=>root.remove(w.steer));wheels.length=0;
+   centers.forEach((c,i)=>{
+    const steer=new THREE.Group();
+    steer.position.set(c.x*scale,(c.y-minY)*scale,c.z*scale);
+    root.add(steer);
+    const spin=new THREE.Group();steer.add(spin);
+    wheelParts[i].forEach(part=>{const mesh=new THREE.Mesh(part.geometry,part.material);mesh.castShadow=true;mesh.receiveShadow=true;spin.add(mesh)});
+    wheels.push({steer,spin,front:c.z>0,x:c.x*scale,z:c.z*scale});
+   });
+   shell.visible=false;
+  }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
+ }
+ loadRealCar();
+
  return{
   root,body:shell,shell,wheels,paint,
   update(dt,p,impact,terrainHeight=()=>0){
@@ -129,6 +208,6 @@ export function createVehicle(scene){
    shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);
    wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=.47+heights[i]+p.suspension[i]});
   },
-  setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex())}
+  setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());const tint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(tint)})}
  };
 }
