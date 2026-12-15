@@ -1,9 +1,25 @@
 import * as THREE from 'three';import {VehiclePhysics} from './physics.js';import {Drivetrain} from './drivetrain.js';import {createVehicle} from './vehicle.js';import {createWorld} from './world.js';import {createInput} from './input.js';
 const $=id=>document.getElementById(id),canvas=$('view');const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,700);let mapName='hills';const world=createWorld(scene,mapName),physics=new VehiclePhysics(),drivetrain=new Drivetrain(),vehicle=createVehicle(scene),input=createInput();let running=false,paused=false,cameraMode='chase',assist=true,last=performance.now();
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,700);let mapName='hills';const world=createWorld(scene,mapName),physics=new VehiclePhysics(),drivetrain=new Drivetrain(),vehicle=createVehicle(scene),input=createInput();let running=false,paused=false,cameraMode='chase',assist=true,last=performance.now(),cameraDragYaw=0,cameraDragPitch=0,dragPointer=null,lastPointerX=0,lastPointerY=0;
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
 const camTarget=new THREE.Vector3(),camPos=new THREE.Vector3();
-function setCamera(dt){const p=physics.position,y=physics.yaw;let offset;if(cameraMode==='hood')offset=new THREE.Vector3(0,1.8,1.15).applyAxisAngle(new THREE.Vector3(0,1,0),y);else if(cameraMode==='orbit')offset=new THREE.Vector3(Math.sin(performance.now()*.00015)*10,5,Math.cos(performance.now()*.00015)*10);else offset=new THREE.Vector3(-Math.sin(y)*8,4.2,-Math.cos(y)*8);const groundY=world.terrainHeight(p.x,p.z);camTarget.set(p.x,groundY+1.1,p.z+Math.cos(y)*2);camPos.set(p.x+offset.x,groundY+offset.y,p.z+offset.z);camera.position.lerp(camPos,1-Math.exp(-dt*4));camera.lookAt(camTarget)}
+function setCamera(dt){
+ const p=physics.position,y=physics.yaw,groundY=world.terrainHeight(p.x,p.z);
+ let offset;
+ if(cameraMode==='hood')offset=new THREE.Vector3(0,1.8,1.15).applyAxisAngle(new THREE.Vector3(0,1,0),y+cameraDragYaw);
+ else{
+  const distance=cameraMode==='orbit'?10:8,height=cameraMode==='orbit'?5:4.2;
+  offset=new THREE.Vector3(0,height+cameraDragPitch*3,-distance).applyAxisAngle(new THREE.Vector3(0,1,0),y+cameraDragYaw);
+ }
+ camTarget.set(p.x,groundY+1.1+cameraDragPitch*.6,p.z+Math.cos(y)*1.8);
+ camPos.set(p.x+offset.x,groundY+offset.y,p.z+offset.z);
+ camera.position.lerp(camPos,1-Math.exp(-dt*4));camera.lookAt(camTarget)
+}
+// Drag the open screen area with one finger to rotate the chase camera.
+canvas.addEventListener('pointerdown',e=>{if(!running||paused||e.button>0)return;dragPointer=e.pointerId;lastPointerX=e.clientX;lastPointerY=e.clientY;canvas.setPointerCapture?.(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(dragPointer!==e.pointerId)return;const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;lastPointerX=e.clientX;lastPointerY=e.clientY;cameraDragYaw-=dx*.008;cameraDragPitch=Math.max(-.35,Math.min(.7,cameraDragPitch+dy*.006))});
+const endCameraDrag=e=>{if(dragPointer===e.pointerId)dragPointer=null};
+canvas.addEventListener('pointerup',endCameraDrag);canvas.addEventListener('pointercancel',endCameraDrag);canvas.addEventListener('lostpointercapture',endCameraDrag);
 function resetCar(){physics.reset();drivetrain.reset();vehicle.root.position.set(0,0,0)}
 function changeMap(name,force=false){if(name===mapName&&!force)return;mapName=name;world.setMap(name);resetCar();$('mapSelect').value=name;$('bootMap').value=name;$('mapLabel').textContent=name==='city'?'CITY STREETS':'MOUNTAIN ROADS'}
 function setPaint(name){const colors={red:0xb72d24,blue:0x1265b8,black:0x20262d,white:0xd9e1e8,green:0x16734a,yellow:0xe5b927};vehicle.setColor(colors[name]||colors.red);$('paintSelect').value=name;$('bootPaint').value=name}
