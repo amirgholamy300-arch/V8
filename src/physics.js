@@ -20,8 +20,8 @@ export class VehiclePhysics{
   const lowSpeedBlend=clamp(Math.abs(vLong)/4,0,1);
   const alphaFront=Math.atan2(frontLat,Math.max(1.5,Math.abs(frontSpeed)))-this.steer*Math.sign(vLong||1);
   const alphaRear=Math.atan2(rearLat,Math.max(1.5,Math.abs(vLong)));
-  let frontForce=-alphaFront*47000*lowSpeedBlend;
-  let rearForce=-alphaRear*52000*lowSpeedBlend;
+  let frontForce=-alphaFront*56000*lowSpeedBlend;
+  let rearForce=-alphaRear*76000*lowSpeedBlend;
   const staticFront=this.mass*9.81*this.b/this.wheelBase,staticRear=this.mass*9.81*this.a/this.wheelBase;
   const longAccel=(input.driveForce||0)/this.mass;
   const brakeForce=Math.min(Math.abs(vLong)*this.mass*3.8,(input.brake||0)*this.mass*8+(input.handbrake?this.mass*2.8:0));
@@ -37,11 +37,14 @@ export class VehiclePhysics{
   frontForce=clamp(frontForce,-gripFront,gripFront);rearForce=clamp(rearForce,-gripRear,gripRear);
   const lateralAccel=(frontForce*Math.cos(this.steer)+rearForce)/this.mass;
   const yawAccel=(this.a*frontForce*Math.cos(this.steer)-this.b*rearForce)/this.iz;
-  const rightAccel=lateralAccel-vLong*this.yawRate;
+  // Suppress excessive body sideslip: the chassis should follow its heading instead of translating sideways like a crab.
+  const slipAngle=Math.atan2(vLat,Math.max(2.5,Math.abs(vLong)));
+  const sideslipCorrection=assist&&!input.handbrake?clamp(slipAngle*10,-7,7):0;
+  const rightAccel=lateralAccel-vLong*this.yawRate-sideslipCorrection;
   this.velocity.x+=(fx*accelLong+rx*rightAccel)*h;
   this.velocity.z+=(fz*accelLong+rz*rightAccel)*h;
   this.yawRate+=yawAccel*h;
-  if(assist&&Math.abs(vLong)>3){const desired=vLong*Math.tan(this.steer)/this.wheelBase;this.yawRate+=(desired-this.yawRate)*Math.min(1,h*1.8)}
+  if(assist&&Math.abs(vLong)>3&&!input.handbrake){const desired=vLong*Math.tan(this.steer)/this.wheelBase;this.yawRate+=(desired-this.yawRate)*Math.min(1,h*3.2)}
   this.yawRate*=Math.max(0,1-h*(input.handbrake?1.4:.22));
   this.yaw+=this.yawRate*h;
   this.position.x+=this.velocity.x*h;this.position.z+=this.velocity.z*h;
