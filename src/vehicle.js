@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export function createVehicle(scene){
  const root=new THREE.Group();scene.add(root);
- const shell=new THREE.Group();root.add(shell);
+ const shell=new THREE.Group();root.add(shell);shell.visible=false;
  const paint=new THREE.MeshStandardMaterial({color:0xb72d24,metalness:.78,roughness:.2});
  const paintDark=new THREE.MeshStandardMaterial({color:0x741b19,metalness:.65,roughness:.26});
  const carbon=new THREE.MeshStandardMaterial({color:0x10151a,metalness:.35,roughness:.42});
@@ -128,7 +128,7 @@ export function createVehicle(scene){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,material);mesh.castShadow=true;mesh.receiveShadow=true;fallbackBody.add(mesh);return mesh;
  }
- const bodyMat=paint.clone(),glassMat=new THREE.MeshPhysicalMaterial({color:0x101e2b,metalness:.32,roughness:.12,clearcoat:1,transparent:true,opacity:.96});
+ const bodyMat=paint,glassMat=new THREE.MeshPhysicalMaterial({color:0x101e2b,metalness:.32,roughness:.12,clearcoat:1,transparent:true,opacity:.96});
  loft([{z:-2.08,w:.68,h:.22},{z:-1.88,w:.88,h:.34},{z:-1.35,w:.96,h:.4},{z:-.45,w:.98,h:.43},{z:.85,w:.96,h:.42},{z:1.62,w:.88,h:.34},{z:2.08,w:.68,h:.2}],.72,bodyMat);
  loft([{z:-1.12,w:.55,h:.12},{z:-.88,w:.68,h:.27},{z:-.48,w:.69,h:.36},{z:.32,w:.66,h:.34},{z:.78,w:.58,h:.22},{z:.98,w:.48,h:.1}],1.22,glassMat);
  loft([{z:-.78,w:.58,h:.07},{z:-.48,w:.61,h:.09},{z:.22,w:.59,h:.09},{z:.55,w:.53,h:.07}],1.54,bodyMat);
