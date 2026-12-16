@@ -83,11 +83,18 @@ export class VehiclePhysics{
    this.position.x+=nx*(penetration+.012);this.position.z+=nz*(penetration+.012);
    if(closing<0){
     const hit=-closing;impact=Math.max(impact,hit);lastHit={nx,nz};
-    const normalImpulse=closing*1.08; // low restitution: mostly absorb impact, don't launch the car away
+    // Absorb most of the normal energy, with a small speed-dependent rebound.
+    const restitution=hit>18?.11:.055;
+    const normalImpulse=closing*(1+restitution);
     this.velocity.x-=normalImpulse*nx;this.velocity.z-=normalImpulse*nz;
+    // Tyre/body friction removes some tangential slide without unrealistically stopping the car.
     const tx=-nz,tz=nx,tangent=this.velocity.x*tx+this.velocity.z*tz;
-    this.velocity.x-=tx*tangent*.12;this.velocity.z-=tz*tangent*.12;
-    this.yawRate*=.72;
+    const tangentImpulse=clamp(tangent*.22,-hit*.32,hit*.32);
+    this.velocity.x-=tx*tangentImpulse;this.velocity.z-=tz*tangentImpulse;
+    // An off-centre side impact transfers angular momentum into chassis yaw.
+    const localSide=nx*Math.cos(this.yaw)-nz*Math.sin(this.yaw);
+    this.yawRate+=clamp(localSide*hit*.035,-1.8,1.8);
+    this.yawRate*=.94;
    }
   }
  }

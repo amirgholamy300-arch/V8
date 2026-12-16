@@ -94,6 +94,7 @@ export function createVehicle(scene){
  const steering=new THREE.Mesh(new THREE.TorusGeometry(.14,.018,8,24),chrome);wheelGroup.add(steering);
  // Wheels: rubber sidewalls, dark barrels, machined multi-spoke rims and brake hardware.
  const wheels=[];
+ let impactKick=0,impactPhase=0;
  for(const z of [1.32,-1.32])for(const x of [-.93,.93]){
   const steer=new THREE.Group();steer.position.set(x*1.08,.48,z*1.02);root.add(steer);
   const spin=new THREE.Group();steer.add(spin);
@@ -166,12 +167,16 @@ export function createVehicle(scene){
  return{
   root,body:shell,shell,wheels,paint,
   update(dt,p,impact,terrainHeight=()=>0){
+   if(impact>3){impactKick=Math.max(impactKick,Math.min(.32,impact*.009));impactPhase=0}
+   else impactPhase+=dt*30;
+   impactKick*=Math.exp(-dt*7.5);
+   const hitWobble=Math.sin(impactPhase)*impactKick;
    const cx=p.position.x,cz=p.position.z,centerY=terrainHeight(cx,cz),c=Math.cos(p.yaw),s=Math.sin(p.yaw);
    root.position.set(cx,centerY,cz);root.rotation.y=p.yaw;
    const heights=wheels.map(w=>{const wx=c*w.x+s*w.z,wz=-s*w.x+c*w.z;return terrainHeight(cx+wx,cz+wz)-centerY});
    const front=(heights[0]+heights[1])*.5,rear=(heights[2]+heights[3])*.5,left=(heights[0]+heights[2])*.5,right=(heights[1]+heights[3])*.5;
    const avg=heights.reduce((a,b)=>a+b,0)*.25,susp=p.suspension.reduce((a,b)=>a+b,0)*.25;
-   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);fallbackBody.position.y=avg-susp*.55;fallbackBody.rotation.x=shell.rotation.x;fallbackBody.rotation.z=shell.rotation.z;if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
+   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64)+hitWobble*.55;shell.rotation.z=-p.roll+Math.atan2(right-left,1.86)+hitWobble*.3;fallbackBody.position.y=avg-susp*.55;fallbackBody.rotation.x=shell.rotation.x;fallbackBody.rotation.z=shell.rotation.z;if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
    wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.48)+heights[i]+p.suspension[i]});
   },
   setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());selectedTint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)})}
