@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export function createVehicle(scene){
  const root=new THREE.Group();scene.add(root);
- const shell=new THREE.Group();root.add(shell);
+ const shell=new THREE.Group();root.add(shell);shell.visible=false;
  const paint=new THREE.MeshStandardMaterial({color:0xb72d24,metalness:.78,roughness:.2});
  const paintDark=new THREE.MeshStandardMaterial({color:0x741b19,metalness:.65,roughness:.26});
  const carbon=new THREE.MeshStandardMaterial({color:0x10151a,metalness:.35,roughness:.42});
@@ -119,6 +119,23 @@ export function createVehicle(scene){
   lip.rotation.z=0;lip.position.set(x,.49,z);shell.add(lip);
  }
 
+ // Smooth sculpted sports-car fallback. It is used only if the remote GLB cannot load.
+ const fallbackBody=new THREE.Group();root.add(fallbackBody);
+ function loft(stations,centerY,material,segments=32){
+  const vertices=[],indices=[];
+  stations.forEach((s,j)=>{for(let k=0;k<segments;k++){const a=2*Math.PI*k/segments;vertices.push(Math.cos(a)*s.w,centerY+Math.sin(a)*s.h,s.z)}});
+  for(let j=0;j<stations.length-1;j++)for(let k=0;k<segments;k++){const a=j*segments+k,b=j*segments+(k+1)%segments,c=(j+1)*segments+(k+1)%segments,d=(j+1)*segments+k;indices.push(a,b,d,b,c,d)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,material);mesh.castShadow=true;mesh.receiveShadow=true;fallbackBody.add(mesh);return mesh;
+ }
+ const bodyMat=paint,glassMat=new THREE.MeshPhysicalMaterial({color:0x101e2b,metalness:.32,roughness:.12,clearcoat:1,transparent:true,opacity:.96});
+ loft([{z:-2.08,w:.68,h:.22},{z:-1.88,w:.88,h:.34},{z:-1.35,w:.96,h:.4},{z:-.45,w:.98,h:.43},{z:.85,w:.96,h:.42},{z:1.62,w:.88,h:.34},{z:2.08,w:.68,h:.2}],.72,bodyMat);
+ loft([{z:-1.12,w:.55,h:.12},{z:-.88,w:.68,h:.27},{z:-.48,w:.69,h:.36},{z:.32,w:.66,h:.34},{z:.78,w:.58,h:.22},{z:.98,w:.48,h:.1}],1.22,glassMat);
+ loft([{z:-.78,w:.58,h:.07},{z:-.48,w:.61,h:.09},{z:.22,w:.59,h:.09},{z:.55,w:.53,h:.07}],1.54,bodyMat);
+ // Subtle front splitter, rear diffuser, lights and sculpted side sills.
+ const addDetail=(w,h,l,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),mat);m.position.set(x,y,z);m.castShadow=true;fallbackBody.add(m);return m};
+ addDetail(1.72,.055,.28,carbon,0,.43,2.0);addDetail(1.72,.07,.25,carbon,0,.43,-2.0);
+ for(const side of [-1,1]){addDetail(.24,.075,.035,led,side*.69,.91,1.96);addDetail(.34,.07,.035,redLed,side*.65,.91,-1.94);addDetail(.08,.12,2.55,paintDark,side*.94,.59,-.05)}
  // Load the complete GLB scene without slicing triangles. The previous
  // triangle-centroid extraction accidentally cut the tyres away.
  let importedMaterials=[],importedRoot=null,importedBaseY=0,selectedTint=0xffffff;
@@ -139,7 +156,7 @@ export function createVehicle(scene){
    model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{if(m){importedMaterials.push(m);if(m.color)m.color.setHex(selectedTint)}})});
    importedRoot=wrapper;importedBaseY=0;root.add(wrapper);
    // Keep the four independent animated wheel assemblies on the vehicle root.
-   shell.visible=false;
+   shell.visible=false;fallbackBody.visible=false;
   }catch(err){console.warn('Real car model unavailable; using procedural fallback.',err)}
  }
 
@@ -154,7 +171,7 @@ export function createVehicle(scene){
    const heights=wheels.map(w=>{const wx=c*w.x+s*w.z,wz=-s*w.x+c*w.z;return terrainHeight(cx+wx,cz+wz)-centerY});
    const front=(heights[0]+heights[1])*.5,rear=(heights[2]+heights[3])*.5,left=(heights[0]+heights[2])*.5,right=(heights[1]+heights[3])*.5;
    const avg=heights.reduce((a,b)=>a+b,0)*.25,susp=p.suspension.reduce((a,b)=>a+b,0)*.25;
-   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
+   shell.position.y=avg-susp*.55;shell.rotation.x=p.pitch-Math.atan2(front-rear,2.64);shell.rotation.z=-p.roll+Math.atan2(right-left,1.86);fallbackBody.position.y=avg-susp*.55;fallbackBody.rotation.x=shell.rotation.x;fallbackBody.rotation.z=shell.rotation.z;if(importedRoot){importedRoot.position.y=importedBaseY+avg-susp*.55;importedRoot.rotation.x=shell.rotation.x;importedRoot.rotation.z=shell.rotation.z;}
    wheels.forEach((w,i)=>{w.steer.rotation.y=w.front?p.steer:0;w.spin.rotation.x-=p.wheelOmega[i]*dt;w.steer.position.y=(w.baseY??.48)+heights[i]+p.suspension[i]});
   },
   setColor(hex){paint.color.setHex(hex);paintDark.color.setHex(new THREE.Color(hex).multiplyScalar(.55).getHex());selectedTint=hex===0xb72d24?0xffffff:hex;importedMaterials.forEach(m=>{if(m.color)m.color.setHex(selectedTint)})}
